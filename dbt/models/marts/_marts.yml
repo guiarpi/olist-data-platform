@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: mart_orders
+    description: >
+      The primary analytical table. One row per order, enriched with
+      customer, item, payment, and review data. What dashboards and
+      ad-hoc analysis should query for order-level questions.
+    columns:
+      - name: order_id
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        data_tests:
+          - not_null
+      - name: order_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [delivered, shipped, canceled, unavailable, invoiced, processing, created, approved]
+
+  - name: mart_seller_performance
+    description: >
+      One row per seller with revenue, delivery reliability, and review
+      metrics rolled up, plus a revenue tier and an at-risk flag.
+    columns:
+      - name: seller_id
+        data_tests:
+          - unique
+          - not_null
+      - name: revenue_tier
+        data_tests:
+          - accepted_values:
+              values: [platinum, gold, silver, bronze]
+
+  - name: mart_customer_segments
+    description: >
+      One row per unique customer (customer_unique_id), RFM-scored and
+      bucketed into a business segment for retention/marketing analysis.
+    columns:
+      - name: customer_unique_id
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_segment
+        data_tests:
+          - accepted_values:
+              values: [champions, loyal, promising, at_risk, lost, potential_loyalist]

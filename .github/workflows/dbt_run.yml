@@ -1,0 +1,45 @@
+name: dbt CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dbt/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dbt/**'
+  workflow_dispatch:
+
+jobs:
+  dbt-ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install dbt-duckdb duckdb
+
+      - name: Load raw data
+        env:
+          OLIST_RAW_DIR: data/sample
+        run: python ingestion/load_olist.py
+        # CI uses a small, referentially-consistent sample committed to the
+        # repo (data/sample/ — 300 real orders and everything that joins to
+        # them) so the pipeline is testable without Kaggle credentials.
+
+      - name: dbt run
+        run: cd dbt && dbt run
+
+      - name: dbt test
+        run: cd dbt && dbt test
+
+      - name: dbt docs generate
+        run: cd dbt && dbt docs generate

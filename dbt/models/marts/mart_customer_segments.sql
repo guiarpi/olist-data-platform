@@ -1,0 +1,79 @@
+-- mart_customer_segments.sql
+-- RFM (Recency, Frequency, Monetary) segmentation at customer_unique_id grain.
+-- Segments customers into strategic buckets for retention and marketing analysis.
+
+{{
+  config(
+    materialized = 'table',
+    tags = ['core', 'customers', 'segmentation']
+  )
+}}
+
+with orders as (
+    select * from {{ ref('int_orders_enriched') }}
+    where is_delivered = true
+),
+
+rfm_raw as (
+    select
+        customer_unique_id,
+
+        -- Recency: days since last order (lower = better)
+        datediff(
+            'day',
+            max(ordered_at),
+            (select max(ordered_at) from {{ ref('int_orders_enriched') }})
+        ) as recency_days,
+
+        -- Frequency: number of orders
+        count(distinct order_id) as frequency,
+
+        -- Monetary: total spend
+        sum(payment_total) as monetary_value,
+
+        -- Extra context
+        avg(review_score)                          as avg_review_score,
+        sum(case when is_late_delivery then 1 else 0 end) as late_deliveries_experienced,
+        min(ordered_at)                            as first_order_at,
+        max(ordered_at)                            as last_order_at
+
+    from orders
+    group by 1
+),
+
+rfm_scored as (
+    select
+        *,
+        -- quintile scores 1–5 (5 = best)
+        ntile(5) over (order by recency_days asc)    as r_score,  -- lower recency = higher score
+        ntile(5) over (order by frequency desc)      as f_score,
+        ntile(5) over (order by monetary_value desc) as m_score
+    from rfm_raw
+)
+
+select
+    customer_unique_id,
+    recency_days,
+    frequency,
+    round(monetary_value, 2)  as monetary_value,
+    r_score,
+    f_score,
+    m_score,
+    (r_score + f_score + m_score) as rfm_total,
+
+    -- Business segment labels
+    case
+        when r_score >= 4 and f_score >= 4 and m_score >= 4 then 'champions'
+        when r_score >= 3 and f_score >= 3                   then 'loyal'
+        when r_score >= 4 and f_score <= 2                   then 'promising'
+        when r_score <= 2 and f_score >= 3                   then 'at_risk'
+        when r_score <= 2 and f_score <= 2                   then 'lost'
+        else 'potential_loyalist'
+    end as customer_segment,
+
+    round(avg_review_score, 2) as avg_review_score,
+    late_deliveries_experienced,
+    first_order_at,
+    last_order_at
+
+from rfm_scored

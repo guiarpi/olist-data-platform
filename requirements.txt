@@ -1,0 +1,7 @@
+dbt-duckdb>=1.8.0
+duckdb>=0.10.0
+pandas>=2.0.0
+kaggle>=1.6.0
+jupyter>=1.0.0
+notebook>=7.0.0
+ipykernel>=6.0.0
