@@ -44,10 +44,14 @@ rfm_raw as (
 rfm_scored as (
     select
         *,
-        -- quintile scores 1–5 (5 = best)
-        ntile(5) over (order by recency_days asc)    as r_score,  -- lower recency = higher score
-        ntile(5) over (order by frequency desc)      as f_score,
-        ntile(5) over (order by monetary_value desc) as m_score
+        -- Quintile scores 1-5, 5 = best. NTILE assigns bucket 1 to the
+        -- first rows in ORDER BY sequence and bucket 5 to the last, so to
+        -- get "5 = best" the *worst* values must sort first in each ORDER
+        -- BY: largest recency_days (longest since last order) first for
+        -- r_score, smallest frequency/monetary first for f_score/m_score.
+        ntile(5) over (order by recency_days desc)   as r_score,
+        ntile(5) over (order by frequency asc)       as f_score,
+        ntile(5) over (order by monetary_value asc)  as m_score
     from rfm_raw
 )
 
