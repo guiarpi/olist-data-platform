@@ -30,14 +30,8 @@ payments_agg as (
 ),
 
 reviews as (
-    -- take the most recent review per order if multiple
-    select order_id, review_score, is_negative_review
-    from (
-        select *,
-            row_number() over (partition by order_id order by review_created_at desc) as rn
-        from {{ ref('stg_reviews') }}
-    )
-    where rn = 1
+    -- one review per order (most recent, deterministic tie-break)
+    select * from {{ ref('int_order_reviews') }}
 ),
 
 customers as (
