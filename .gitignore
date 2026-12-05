@@ -17,3 +17,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Personal notes (never commit)
+*interview_prep*
