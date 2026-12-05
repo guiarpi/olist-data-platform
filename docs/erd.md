@@ -23,10 +23,14 @@ erDiagram
     mart_seller_performance {
         string seller_id PK
         int total_orders
+        int delivered_orders
         decimal gross_revenue
-        decimal late_delivery_pct
-        decimal avg_review_score
+        decimal item_revenue
+        decimal freight_revenue
+        double late_delivery_pct
+        double avg_review_score
         string revenue_tier
+        string risk_status
         boolean is_at_risk
     }
 
@@ -35,14 +39,22 @@ erDiagram
         int recency_days
         int frequency
         decimal monetary_value
-        int rfm_total
+        int r_score
+        int f_score
+        int m_score
+        boolean is_repeat_customer
         string customer_segment
     }
 ```
 
-`mart_orders` and `mart_customer_segments` share `customer_unique_id`;
-`mart_orders` line items roll up into `mart_seller_performance` via `seller_id`
-(the join happens upstream, in `int_seller_performance`).
+Key columns only; every column is described in `dbt/models/marts/_marts.yml`
+(and in the generated dbt docs).
+
+`mart_orders` and `mart_customer_segments` share `customer_unique_id`.
+`mart_seller_performance` has no direct key to `mart_orders`: an order can
+contain items from several sellers, so seller metrics are built upstream from
+order items (`int_seller_performance`), and `mart_orders` carries no `seller_id`.
+Seller-level and order-level questions are answered from their own marts.
 
 ## Raw source tables (pre-transformation)
 
