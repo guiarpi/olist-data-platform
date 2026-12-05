@@ -3,47 +3,208 @@ version: 2
 models:
   - name: mart_orders
     description: >
-      The primary analytical table. One row per order, enriched with
-      customer, item, payment, and review data. What dashboards and
-      ad-hoc analysis should query for order-level questions.
+      The primary analytical table. One row per order (all statuses), enriched
+      with customer, item, payment and review data. GMV = sum(order_gross_value).
     columns:
       - name: order_id
-        data_tests:
-          - unique
-          - not_null
+        description: Order identifier (primary key).
+        data_tests: [unique, not_null]
       - name: customer_id
-        data_tests:
-          - not_null
+        description: Olist customer id. Issued per order, so not a person-level key.
+        data_tests: [not_null]
+      - name: customer_unique_id
+        description: Person-level customer key. Use this for any customer analysis.
+        data_tests: [not_null]
+      - name: customer_state
+        description: Customer state (UF), e.g. SP, RJ.
+      - name: customer_city
+        description: Customer city.
       - name: order_status
+        description: Olist order status.
         data_tests:
           - not_null
           - accepted_values:
-              values: [delivered, shipped, canceled, unavailable, invoiced, processing, created, approved]
+              arguments:
+                values: [delivered, shipped, canceled, unavailable, invoiced, processing, created, approved]
+      - name: is_delivered
+        description: True when order_status = 'delivered'.
+        data_tests: [not_null]
+      - name: is_late_delivery
+        description: >
+          True when a delivered order arrived on a calendar day after the
+          estimated delivery date (date comparison; same-day delivery is on
+          time). Always false for non-delivered orders. Late rate = late /
+          delivered orders.
+        data_tests: [not_null]
+      - name: ordered_at
+        description: Purchase timestamp.
+        data_tests: [not_null]
+      - name: approved_at
+        description: Payment approval timestamp.
+      - name: shipped_at
+        description: Handed to carrier timestamp.
+      - name: delivered_at
+        description: Delivered to customer timestamp (NULL for 8 delivered orders in source).
+      - name: estimated_delivery_at
+        description: Estimated delivery date promised at purchase (date, at 00:00).
+      - name: days_to_deliver
+        description: Whole days from purchase to delivery.
+      - name: estimated_delivery_days
+        description: Whole days from purchase to the estimated delivery date.
+      - name: item_count
+        description: Number of items on the order. NULL for 775 orders with no items (mostly unavailable/canceled).
+      - name: items_subtotal
+        description: Sum of item prices (BRL).
+      - name: freight_total
+        description: Sum of freight charges (BRL).
+      - name: order_gross_value
+        description: items_subtotal + freight_total (BRL). The GMV measure.
+        data_tests:
+          - non_negative
+      - name: seller_count
+        description: Distinct sellers on the order.
+      - name: payment_total
+        description: Sum of payments (BRL). Differs from order_gross_value on ~0.25% of orders (vouchers, interest).
+      - name: payment_method_count
+        description: Distinct payment types used.
+      - name: max_installments
+        description: Highest installment count across the order's payments.
+      - name: review_score
+        description: >
+          Score (1-5) of the most recent review on the order; ties broken by
+          answer timestamp then review_id. NULL when the order has no review.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: is_negative_review
+        description: True when review_score <= 2.
 
   - name: mart_seller_performance
     description: >
-      One row per seller with revenue, delivery reliability, and review
-      metrics rolled up, plus a revenue tier and an at-risk flag.
+      One row per seller with revenue, delivery reliability and review metrics,
+      plus a revenue tier and a risk status. Thresholds live in dbt_project.yml vars.
     columns:
       - name: seller_id
-        data_tests:
-          - unique
-          - not_null
+        description: Seller identifier (primary key).
+        data_tests: [unique, not_null]
+      - name: total_orders
+        description: Distinct orders containing at least one of the seller's items (all statuses).
+        data_tests: [not_null]
+      - name: total_items_sold
+        description: Order items sold (all statuses).
+      - name: gross_revenue
+        description: >
+          item_revenue + freight_revenue across all order statuses (BRL).
+          Reconciles exactly to total order GMV.
+        data_tests: [not_null, non_negative]
+      - name: item_revenue
+        description: Sum of item prices (BRL), excluding freight.
+        data_tests: [not_null]
+      - name: freight_revenue
+        description: Sum of freight charged on the seller's items (BRL).
+        data_tests: [not_null]
+      - name: avg_item_price
+        description: Mean item price (BRL).
+      - name: delivered_orders
+        description: Distinct delivered orders.
+        data_tests: [not_null]
+      - name: late_deliveries
+        description: Delivered orders that arrived after the estimated date.
+        data_tests: [not_null]
+      - name: late_delivery_pct
+        description: 100 * late_deliveries / delivered_orders. NULL when the seller has no delivered orders.
+      - name: avg_review_score
+        description: Mean review score over the seller's reviewed orders (one review per order). NULL when unreviewed.
+      - name: negative_review_count
+        description: Reviewed orders with score <= 2.
+      - name: first_sale_at
+        description: First order timestamp.
+      - name: last_sale_at
+        description: Latest order timestamp.
+      - name: seller_city
+        description: Seller city.
+      - name: seller_state
+        description: Seller state (UF).
       - name: revenue_tier
+        description: platinum / gold / silver / bronze by gross_revenue thresholds.
         data_tests:
+          - not_null
           - accepted_values:
-              values: [platinum, gold, silver, bronze]
+              arguments:
+                values: [platinum, gold, silver, bronze]
+      - name: risk_status
+        description: >
+          'insufficient_history' when the seller has fewer delivered orders than
+          var at_risk_min_delivered_orders; otherwise 'at_risk' when avg review
+          score < at_risk_max_avg_review or late_delivery_pct > at_risk_min_late_pct;
+          else 'healthy'.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [at_risk, healthy, insufficient_history]
+      - name: is_at_risk
+        description: True exactly when risk_status = 'at_risk'.
+        data_tests: [not_null]
 
   - name: mart_customer_segments
     description: >
-      One row per unique customer (customer_unique_id), RFM-scored and
-      bucketed into a business segment for retention/marketing analysis.
+      One row per customer (customer_unique_id) with at least one delivered
+      order, RFM-scored and assigned a business segment. See the model header
+      for why frequency uses fixed bins.
     columns:
       - name: customer_unique_id
+        description: Person-level customer key (primary key).
+        data_tests: [unique, not_null]
+      - name: recency_days
+        description: Days from the customer's last delivered order to the last delivered order in the dataset.
+        data_tests: [not_null, non_negative]
+      - name: frequency
+        description: Number of delivered orders.
+        data_tests: [not_null]
+      - name: monetary_value
+        description: Sum of order_gross_value over delivered orders (BRL).
+        data_tests: [not_null, non_negative]
+      - name: r_score
+        description: Recency quintile, 5 = most recent.
         data_tests:
-          - unique
           - not_null
-      - name: customer_segment
-        data_tests:
           - accepted_values:
-              values: [champions, loyal, promising, at_risk, lost, potential_loyalist]
+              arguments: {values: [1, 2, 3, 4, 5], quote: false}
+      - name: f_score
+        description: Frequency band, 1 = one order, 2 = two orders, 3 = three or more.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [1, 2, 3], quote: false}
+      - name: m_score
+        description: Monetary quintile, 5 = highest spend.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4, 5], quote: false}
+      - name: rfm_total
+        description: r_score + f_score + m_score (range 3-13).
+      - name: is_repeat_customer
+        description: True when frequency >= 2.
+        data_tests: [not_null]
+      - name: customer_segment
+        description: >
+          Repeat buyers: champions (r>=4), loyal (r=3), at_risk (r<=2).
+          One-time buyers: recent_one_time (r>=4), cooling_one_time (r=3),
+          lapsed_high_value (r<=2, m>=4), lost (r<=2, m<=3).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [champions, loyal, at_risk, recent_one_time, cooling_one_time, lapsed_high_value, lost]
+      - name: avg_review_score
+        description: Mean review score across the customer's delivered orders.
+      - name: late_deliveries_experienced
+        description: Delivered orders that arrived late.
+      - name: first_order_at
+        description: First delivered order timestamp.
+      - name: last_order_at
+        description: Latest delivered order timestamp.
