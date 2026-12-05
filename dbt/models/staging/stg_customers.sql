@@ -1,6 +1,7 @@
 -- stg_customers.sql
--- Deduplicates on customer_unique_id (the true customer identifier).
--- customer_id is an order-level ID; customer_unique_id is the person.
+-- One row per customer_id. In Olist, customer_id is issued per order;
+-- customer_unique_id identifies the person and is the key to use for any
+-- customer-level analysis (99,441 customer_ids map to 96,096 people).
 
 with source as (
     select * from {{ source('raw', 'customers') }}
