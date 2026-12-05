@@ -19,7 +19,8 @@ orders as (
 ),
 
 reviews as (
-    select * from {{ ref('stg_reviews') }}
+    -- one review per order, same rule as the order path
+    select * from {{ ref('int_order_reviews') }}
 ),
 
 seller_items as (
@@ -38,8 +39,13 @@ seller_item_agg as (
     select
         seller_id,
         count(*)              as total_items_sold,
+        -- gross_revenue = item price + freight, all order statuses, so that
+        -- it reconciles exactly to order GMV (sum of order_gross_value).
+        -- The split is exposed for analyses that need product revenue only.
         sum(total_item_value) as gross_revenue,
-        avg(item_price)       as avg_item_price
+        sum(item_price)       as item_revenue,
+        sum(freight_value)    as freight_revenue,
+        round(avg(item_price), 2) as avg_item_price
     from seller_items
     group by 1
 ),
@@ -62,11 +68,13 @@ seller_order_agg as (
     select
         seller_id,
         count(distinct order_id)                            as total_orders,
-        sum(case when is_delivered then 1 else 0 end)       as delivered_orders,
-        sum(case when is_late_delivery then 1 else 0 end)   as late_deliveries,
+        count(*) filter (where is_delivered)                as delivered_orders,
+        -- is_late_delivery is only ever true for delivered orders, so the
+        -- numerator is a subset of the denominator
+        count(*) filter (where is_late_delivery)            as late_deliveries,
         round(
-            100.0 * sum(case when is_late_delivery then 1 else 0 end)
-            / nullif(sum(case when is_delivered then 1 else 0 end), 0),
+            100.0 * count(*) filter (where is_late_delivery)
+            / nullif(count(*) filter (where is_delivered), 0),
             2
         )                                                    as late_delivery_pct,
         min(ordered_at)                                      as first_sale_at,
@@ -76,8 +84,11 @@ seller_order_agg as (
 ),
 
 seller_reviews_distinct as (
-    -- one row per seller + reviewed order (a seller's multiple items on the
-    -- same reviewed order should count that review once, not once per item)
+    -- one row per seller + reviewed order (int_order_reviews already holds
+    -- one review per order; distinct collapses a seller's multiple items on
+    -- the same order). On multi-seller orders (~1.3% of orders) the single
+    -- order-level review is attributed to every seller on the order: Olist
+    -- reviews are per order, not per seller.
     select distinct
         i.seller_id,
         r.order_id,
@@ -91,7 +102,7 @@ seller_review_agg as (
     select
         seller_id,
         round(avg(review_score), 2)                             as avg_review_score,
-        sum(case when is_negative_review then 1 else 0 end)     as negative_review_count
+        count(*) filter (where is_negative_review)              as negative_review_count
     from seller_reviews_distinct
     group by 1
 )
@@ -101,9 +112,11 @@ select
     o.total_orders,
     i.total_items_sold,
     i.gross_revenue,
+    i.item_revenue,
+    i.freight_revenue,
     i.avg_item_price,
-    o.delivered_orders,
-    o.late_deliveries,
+    coalesce(o.delivered_orders, 0) as delivered_orders,
+    coalesce(o.late_deliveries, 0)  as late_deliveries,
     o.late_delivery_pct,
     r.avg_review_score,
     coalesce(r.negative_review_count, 0) as negative_review_count,

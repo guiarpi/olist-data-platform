@@ -5,10 +5,18 @@ on:
     branches: [main]
     paths:
       - 'dbt/**'
+      - 'ingestion/**'
+      - 'data/sample/**'
+      - 'requirements.txt'
+      - '.github/workflows/**'
   pull_request:
     branches: [main]
     paths:
       - 'dbt/**'
+      - 'ingestion/**'
+      - 'data/sample/**'
+      - 'requirements.txt'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 jobs:
@@ -25,7 +33,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install dbt-duckdb duckdb
+        run: pip install dbt-core==1.12.8 dbt-duckdb==1.11.1 duckdb==2.0.1
 
       - name: Load raw data
         env:
@@ -35,11 +43,8 @@ jobs:
         # repo (data/sample/ — 300 real orders and everything that joins to
         # them) so the pipeline is testable without Kaggle credentials.
 
-      - name: dbt run
-        run: cd dbt && dbt run
-
-      - name: dbt test
-        run: cd dbt && dbt test
+      - name: dbt build (models + tests in DAG order)
+        run: cd dbt && dbt build
 
       - name: dbt docs generate
         run: cd dbt && dbt docs generate

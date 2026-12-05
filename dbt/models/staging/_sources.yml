@@ -31,7 +31,7 @@ sources:
             tests: [not_null]
 
       - name: customers
-        description: Unique customers (one row per customer_unique_id)
+        description: One row per customer_id (issued per order); customer_unique_id identifies the person
         columns:
           - name: customer_id
             tests: [unique, not_null]

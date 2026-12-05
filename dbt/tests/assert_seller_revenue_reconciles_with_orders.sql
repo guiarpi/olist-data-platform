@@ -14,8 +14,19 @@ order_total as (
 )
 
 select
+    'seller vs order GMV' as check_name,
     seller_total.total as seller_revenue_total,
     order_total.total as order_gmv_total,
     abs(seller_total.total - order_total.total) as diff
 from seller_total, order_total
 where abs(seller_total.total - order_total.total) > 1
+
+union all
+
+-- gross_revenue must equal its item + freight split for every seller
+select
+    'item + freight split' as check_name,
+    sum(gross_revenue), sum(item_revenue + freight_revenue),
+    abs(sum(gross_revenue) - sum(item_revenue + freight_revenue))
+from {{ ref('mart_seller_performance') }}
+having abs(sum(gross_revenue) - sum(item_revenue + freight_revenue)) > 0.01

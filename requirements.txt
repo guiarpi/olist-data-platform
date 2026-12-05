@@ -1,7 +1,13 @@
-dbt-duckdb>=1.8.0
-duckdb>=0.10.0
-pandas>=2.0.0
+# Pinned to the versions the pipeline is built and tested with (Python 3.11+).
+dbt-core==1.12.8
+dbt-duckdb==1.11.1
+duckdb==2.0.1
+pandas==3.1.2
+matplotlib==3.11.2
+
+# Notebook
+jupyter==1.1.1
+ipykernel==7.4.0
+
+# Optional: only needed to download the full dataset with the Kaggle CLI
 kaggle>=1.6.0
-jupyter>=1.0.0
-notebook>=7.0.0
-ipykernel>=6.0.0
