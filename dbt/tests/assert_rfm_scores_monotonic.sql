@@ -5,8 +5,10 @@
 -- that had all three scores backwards (e.g. "champions" averaging lower
 -- spend than "loyal").
 --
--- Fails if the average underlying value is not monotonic in the expected
--- direction from score bucket 1 to bucket 5.
+-- Fails if the average underlying value is not *strictly* monotonic in the
+-- expected direction across buckets. Strict, because a non-strict check
+-- passed even when frequency buckets 1-4 were all identical (avg 1.0 order)
+-- due to tied values being split arbitrarily.
 
 with r as (
     select r_score as bucket, avg(recency_days) as avg_value
@@ -20,7 +22,7 @@ r_check as (
 )
 select 'r_score' as dimension, bucket, avg_value, prev_value
 from r_check
-where prev_value is not null and avg_value > prev_value  -- recency should decrease as bucket increases
+where prev_value is not null and avg_value >= prev_value  -- recency should decrease as bucket increases
 
 union all
 
@@ -33,7 +35,7 @@ from (
         group by 1
     )
 )
-where prev_value is not null and avg_value < prev_value  -- frequency should increase as bucket increases
+where prev_value is not null and avg_value <= prev_value  -- frequency should increase as bucket increases
 
 union all
 
@@ -46,4 +48,4 @@ from (
         group by 1
     )
 )
-where prev_value is not null and avg_value < prev_value  -- monetary value should increase as bucket increases
+where prev_value is not null and avg_value <= prev_value  -- monetary value should increase as bucket increases
