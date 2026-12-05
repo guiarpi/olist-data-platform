@@ -24,3 +24,17 @@ models:
     marts:
       +materialized: table
       +schema: marts
+
+# Business-rule thresholds, kept as vars so they're visible, documented and
+# overridable (e.g. `dbt build --vars '{at_risk_min_delivered_orders: 10}'`).
+vars:
+  # Seller revenue tiers (gross_revenue = item price + freight, BRL)
+  tier_platinum_min_revenue: 50000
+  tier_gold_min_revenue: 10000
+  tier_silver_min_revenue: 1000
+  # At-risk seller flag. A seller needs a minimum delivery history before a
+  # rate is meaningful: with 1-3 delivered orders a single late parcel
+  # produces a 33-100% late rate.
+  at_risk_min_delivered_orders: 5
+  at_risk_max_avg_review: 3.0      # flag if avg review score below this
+  at_risk_min_late_pct: 20         # flag if late-delivery % above this
